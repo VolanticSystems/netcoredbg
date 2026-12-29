@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <metahost.h>
+#include <shlwapi.h>
 #include <string>
 #include <algorithm>
 #include <memory>
@@ -20,6 +21,7 @@
 #include "utils/logger.h"
 
 #pragma comment(lib, "mscoree.lib")
+#pragma comment(lib, "shlwapi.lib")
 
 namespace netcoredbg
 {
@@ -335,56 +337,46 @@ bool WaitForDesktopCLRLoad(DWORD pid, int timeoutMs)
     return false;
 }
 
-HRESULT CreateDesktopCLRDebuggingInterfaceForLaunch(ICorDebug **ppCorDebug)
+HRESULT CreateDesktopCLRDebuggingInterfaceForLaunch(const std::string &exePath, ICorDebug **ppCorDebug, std::string &clrPath)
 {
     if (!ppCorDebug)
         return E_INVALIDARG;
 
     *ppCorDebug = nullptr;
+    clrPath.clear();
 
-    HRESULT hr;
+    HRESULT Status;
 
-    ICLRMetaHost *pMetaHost = nullptr;
-    hr = CLRCreateInstance(CLSID_CLRMetaHost, IID_ICLRMetaHost, (LPVOID *)&pMetaHost);
-    if (FAILED(hr))
+    ToRelease<ICLRMetaHostPolicy> pPolicy;
+    IfFailRet(CLRCreateInstance(CLSID_CLRMetaHostPolicy, IID_ICLRMetaHostPolicy, (LPVOID *)&pPolicy));
+
+    // The policy does not look for the .config file itself, and <supportedRuntime> in it can change the runtime.
+    auto wExePath = to_utf16(exePath);
+    auto wConfigPath = to_utf16(exePath + ".config");
+    ToRelease<IStream> pConfig;
+    if (GetFileAttributesW(wConfigPath.c_str()) != INVALID_FILE_ATTRIBUTES)
+        IfFailRet(SHCreateStreamOnFileEx(wConfigPath.c_str(), STGM_READ | STGM_SHARE_DENY_WRITE, 0, FALSE, NULL, &pConfig));
+
+    WCHAR version[64] = {};
+    DWORD versionLen = _countof(version);
+    ToRelease<ICLRRuntimeInfo> pRuntimeInfo;
+    Status = pPolicy->GetRequestedRuntime(METAHOST_POLICY_HIGHCOMPAT, wExePath.c_str(), pConfig, version, &versionLen,
+                                          NULL, NULL, NULL, IID_ICLRRuntimeInfo, (LPVOID *)&pRuntimeInfo);
+    if (FAILED(Status))
     {
-        LOGE("CLRCreateInstance failed: 0x%08x", hr);
-        return hr;
+        LOGE("No installed .NET Framework runtime for '%s': 0x%08x", exePath.c_str(), Status);
+        return Status;
     }
 
-    // Get the v4.0 runtime directly (all .NET Framework 4.x uses this version)
-    ICLRRuntimeInfo *pRuntimeInfo = nullptr;
-    hr = pMetaHost->GetRuntime(L"v4.0.30319", IID_ICLRRuntimeInfo, (LPVOID *)&pRuntimeInfo);
-    if (FAILED(hr))
-    {
-        LOGE("GetRuntime v4.0.30319 failed: 0x%08x", hr);
-        pMetaHost->Release();
-        return hr;
-    }
+    WCHAR directory[MAX_PATH] = {};
+    DWORD directoryLen = _countof(directory);
+    IfFailRet(pRuntimeInfo->GetRuntimeDirectory(directory, &directoryLen));
+    // Up to CLR 2.0 the main DLL is mscorwks.dll, from CLR 4.0 it is clr.dll.
+    clrPath = to_utf8(directory) + (wcsncmp(version, L"v2.", 3) == 0 ? "mscorwks.dll" : "clr.dll");
 
-    WCHAR versionString[64];
-    DWORD versionLen = _countof(versionString);
-    if (SUCCEEDED(pRuntimeInfo->GetVersionString(versionString, &versionLen)))
-    {
-        LOGI("Using .NET Framework runtime: %s", to_utf8(versionString).c_str());
-    }
+    IfFailRet(pRuntimeInfo->GetInterface(CLSID_CLRDebuggingLegacy, IID_ICorDebug, (LPVOID *)ppCorDebug));
 
-    ICorDebug *pCorDebug = nullptr;
-    hr = pRuntimeInfo->GetInterface(CLSID_CLRDebuggingLegacy, IID_ICorDebug, (LPVOID *)&pCorDebug);
-    if (FAILED(hr))
-    {
-        LOGE("GetInterface for ICorDebug failed: 0x%08x", hr);
-        pRuntimeInfo->Release();
-        pMetaHost->Release();
-        return hr;
-    }
-
-    *ppCorDebug = pCorDebug;
-
-    pRuntimeInfo->Release();
-    pMetaHost->Release();
-
-    LOGI("Successfully obtained ICorDebug for .NET Framework launch");
+    LOGI("Using .NET Framework runtime %s for launch", to_utf8(version).c_str());
     return S_OK;
 }
 

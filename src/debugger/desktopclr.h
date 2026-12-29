@@ -49,9 +49,10 @@ bool IsFrameworkExecutable(const std::string &exePath);
 // Returns true if clr.dll was found within the timeout, false otherwise.
 bool WaitForDesktopCLRLoad(DWORD pid, int timeoutMs = 10000);
 
-// Get ICorDebug for .NET Framework v4.0 without needing a running process.
-// Uses ICLRMetaHost::GetRuntime("v4.0.30319") instead of EnumerateLoadedRuntimes.
-HRESULT CreateDesktopCLRDebuggingInterfaceForLaunch(ICorDebug **ppCorDebug);
+// Get ICorDebug for the .NET Framework runtime that an executable will run on, before it is started.
+// ICLRMetaHostPolicy chooses the runtime (CLR 2.0 or 4.0) from the executable and its .config file.
+// On success clrPath is the path of that runtime's main DLL (mscorwks.dll or clr.dll).
+HRESULT CreateDesktopCLRDebuggingInterfaceForLaunch(const std::string &exePath, ICorDebug **ppCorDebug, std::string &clrPath);
 
 } // namespace netcoredbg
 

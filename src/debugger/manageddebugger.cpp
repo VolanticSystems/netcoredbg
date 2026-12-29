@@ -803,12 +803,12 @@ HRESULT ManagedDebuggerHelpers::RunFrameworkProcess(const std::string& fileExec,
 
     m_clrType = CLRType::DesktopCLR;
 
-    // Set the CLR path to the known Framework location
-    m_clrPath = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\clr.dll";
-
-    // Get ICorDebug for .NET Framework v4.0 (before process creation)
+    // Get ICorDebug for the runtime this executable will use (before process creation)
     ICorDebug *pCorDebug = nullptr;
-    IfFailRet(CreateDesktopCLRDebuggingInterfaceForLaunch(&pCorDebug));
+    IfFailRet(CreateDesktopCLRDebuggingInterfaceForLaunch(fileExec, &pCorDebug, m_clrPath));
+
+    // CLR 2.0 requires COM to be initialized before ICorDebug::Initialize(), see Startup().
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
 
     IfFailRet(pCorDebug->Initialize());
 
