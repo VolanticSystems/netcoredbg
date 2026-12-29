@@ -15,7 +15,7 @@
 >
 > All changes are `#ifdef WIN32` guarded. Linux/macOS builds are unaffected. See [DOTNET_FRAMEWORK_SUPPORT.md](DOTNET_FRAMEWORK_SUPPORT.md) for details.
 >
-> **Why a fork?** Samsung's netcoredbg repository does not accept external pull requests. This fork exists to maintain .NET Framework support independently.
+> **Why a fork?** This is maintained as a separate fork that adds .NET Framework support.
 
 ---
 
