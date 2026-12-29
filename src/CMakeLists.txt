@@ -241,7 +241,11 @@ add_executable(netcoredbg ${netcoredbg_SRC})
 
 if (WIN32)
     # .NET Framework 4.8 desktop CLR debugging support
-    set(NETFXSDK_DIR "C:/Program Files (x86)/Windows Kits/NETFXSDK/4.8")
+    if (DEFINED ENV{NETFXSDK_DIR})
+        set(NETFXSDK_DIR "$ENV{NETFXSDK_DIR}" CACHE PATH "Path to .NET Framework SDK (e.g. Windows Kits/NETFXSDK/4.8)")
+    else()
+        set(NETFXSDK_DIR "C:/Program Files (x86)/Windows Kits/NETFXSDK/4.8" CACHE PATH "Path to .NET Framework SDK (e.g. Windows Kits/NETFXSDK/4.8)")
+    endif()
     if (EXISTS "${NETFXSDK_DIR}/Include/um/metahost.h")
         target_include_directories(netcoredbg PRIVATE "${NETFXSDK_DIR}/Include/um")
         if ("${CLR_CMAKE_HOST_ARCH}" STREQUAL "x86" OR "${CLR_CMAKE_HOST_ARCH}" STREQUAL "I386")
